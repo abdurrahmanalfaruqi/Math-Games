@@ -11,156 +11,130 @@ class MarbleGamePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 🔹 Keys untuk ambil posisi TargetBox & Pool Container
+    final redKey = GlobalKey();
+    final yellowKey = GlobalKey();
+    final greenKey = GlobalKey();
+    final poolKey = GlobalKey();
+
+    // 🔹 Fungsi kirim posisi kotak target ke BLoC
+    void _sendRects() {
+      final bloc = context.read<MarbleBloc>();
+
+      Rect? _rectOf(GlobalKey key, GlobalKey inLocalOf) {
+        final box = key.currentContext?.findRenderObject() as RenderBox?;
+        final localOf = inLocalOf.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null || localOf == null) return null;
+
+        final topLeftGlobal = box.localToGlobal(Offset.zero);
+        final topLeftLocal = localOf.globalToLocal(topLeftGlobal);
+        return topLeftLocal & box.size;
+      }
+
+      final red = _rectOf(redKey, poolKey);
+      final yellow = _rectOf(yellowKey, poolKey);
+      final green = _rectOf(greenKey, poolKey);
+
+      if (red != null && yellow != null && green != null) {
+        bloc.add(UpdateTargetRectsEvent({
+          'Red': red,
+          'Yellow': yellow,
+          'Green': green,
+        }));
+      }
+    }
+
+    // 🔹 Jalankan sekali setelah frame pertama selesai render
+    WidgetsBinding.instance.addPostFrameCallback((_) => _sendRects());
+
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Marble Grouping Game')),
+      appBar: AppBar(
+        title: const Text('Marble Grouping Game'),
+        centerTitle: true,
+        backgroundColor: AppColors.primary,
+      ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: BlocConsumer<MarbleBloc, MarbleState>(
-            listener: (context, state) {
-              if (state.isCorrect != null) {
-                final message = state.isCorrect == true
-                    ? '✅ Correct! Great job!'
-                    : '❌ Try again! Some boxes are incorrect.';
-                final color =
-                    state.isCorrect == true ? Colors.green : Colors.red;
-
-                // 🔥 tampilkan snackbar
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      message,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    backgroundColor: color,
-                    behavior: SnackBarBehavior.floating,
-                    margin: const EdgeInsets.all(16),
-                    duration: const Duration(seconds: 2),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+        child: BlocConsumer<MarbleBloc, MarbleState>(
+          listener: (context, state) {
+            // ✅ tampilkan hasil Benar / Salah
+            if (state.isCorrect != null) {
+              final correct = state.isCorrect == true;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    correct ? '✅ Jawaban Benar!' : '❌ Masih Salah, coba lagi!',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                );
-              }
-            },
-            builder: (context, state) {
-              final bloc = context.read<MarbleBloc>();
+                  backgroundColor: correct ? Colors.green : Colors.red,
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            }
+          },
+          builder: (context, state) {
+            final bloc = context.read<MarbleBloc>();
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
+            return Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Column(
                 children: [
-                  // 🟣 Header
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.3),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Text(
-                      'Find the result of the division',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
+                  // 🧮 Equation di atas
+                  EquationDisplay(
+                    dividend: state.dividend,
+                    divisor: state.divisor,
                   ),
                   const SizedBox(height: 12),
 
-                  // 🧮 Equation display
-                  EquationDisplay(
-                    dividend: state.question.dividend,
-                    divisor: state.question.divisor,
-                  ),
-
-                  // 🆕 New Round button
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                          horizontal: 8,
-                        ),
-                      ),
-                      onPressed: () => bloc.add(GenerateNewQuestionEvent()),
-                      icon: const Icon(Icons.refresh, color: Colors.white),
-                      label: const Text(
-                        'New Round',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // 🟥🟨🟩 3 Target Boxes + Pool Area
                   Expanded(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Left target boxes
+                        // 🎯 Target Boxes di kiri
                         Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisAlignment: MainAxisAlignment.start,
                           children: [
                             TargetBox(
+                              key: redKey,
                               label: 'Red',
                               color: AppColors.redBox,
-                              marbles: state.red,
-                              total: state.question.result,
-                              isWrong: state.wrongBins.contains('red'),
-                              onAccept: (id) =>
-                                  bloc.add(MoveMarbleEvent(id, 'red')),
+                              marbles: state.boxGroups['Red'] ?? [],
+                              total: state.result,
+                              isWrong: state.isCorrect == false,
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 16),
                             TargetBox(
+                              key: yellowKey,
                               label: 'Yellow',
                               color: AppColors.yellowBox,
-                              marbles: state.yellow,
-                              total: state.question.result,
-                              isWrong: state.wrongBins.contains('yellow'),
-                              onAccept: (id) =>
-                                  bloc.add(MoveMarbleEvent(id, 'yellow')),
+                              marbles: state.boxGroups['Yellow'] ?? [],
+                              total: state.result,
+                              isWrong: state.isCorrect == false,
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 16),
                             TargetBox(
+                              key: greenKey,
                               label: 'Green',
                               color: AppColors.greenBox,
-                              marbles: state.green,
-                              total: state.question.result,
-                              isWrong: state.wrongBins.contains('green'),
-                              onAccept: (id) =>
-                                  bloc.add(MoveMarbleEvent(id, 'green')),
+                              marbles: state.boxGroups['Green'] ?? [],
+                              total: state.result,
+                              isWrong: state.isCorrect == false,
                             ),
                           ],
                         ),
-                        const SizedBox(width: 16),
 
-                        // Pool area (right side)
+                        const SizedBox(width: 20),
+
+                        // 🔵 Marble pool (main area)
                         Expanded(
-                          flex: 2,
                           child: Container(
-                            padding: const EdgeInsets.all(16),
+                            key: poolKey,
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: state.wrongBins.contains('pool')
-                                    ? Colors.red
-                                    : Colors.transparent,
-                                width: 3,
-                              ),
+                              borderRadius: BorderRadius.circular(20),
                               boxShadow: const [
                                 BoxShadow(
                                   color: Colors.black12,
@@ -169,32 +143,21 @@ class MarbleGamePage extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            child: DragTarget<int>(
-                              onWillAccept: (_) => true,
-                              onAccept: (id) =>
-                                  bloc.add(MoveMarbleEvent(id, 'pool')),
-                              builder: (context, candidate, rejected) {
-                                return GridView.builder(
-                                  physics: const BouncingScrollPhysics(),
-                                  padding: const EdgeInsets.all(10),
-                                  gridDelegate:
-                                      const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 4,
-                                    crossAxisSpacing: 14,
-                                    mainAxisSpacing: 14,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                for (final m in state.marbles)
+                                  AnimatedPositioned(
+                                    duration: const Duration(milliseconds: 150),
+                                    curve: Curves.easeOut,
+                                    left: m.position.dx,
+                                    top: m.position.dy,
+                                    child: MarbleWidget(
+                                      id: m.id,
+                                      color: m.color ?? AppColors.primaryDark,
+                                    ),
                                   ),
-                                  itemCount: state.pool.length,
-                                  itemBuilder: (context, i) {
-                                    final id = state.pool[i];
-                                    return MarbleWidget(
-                                      id: id,
-                                      onDrag: (id) =>
-                                          bloc.add(MoveMarbleEvent(id, 'pool')),
-                                      color: AppColors.primaryDark,
-                                    );
-                                  },
-                                );
-                              },
+                              ],
                             ),
                           ),
                         ),
@@ -202,30 +165,52 @@ class MarbleGamePage extends StatelessWidget {
                     ),
                   ),
 
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
 
-                  // ✅ Check Answer Button
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryDark,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                  // ✅ Tombol kontrol bawah
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            bloc.add(GenerateNewQuestionEvent());
+                            // Setelah generate ulang, hitung posisi target box lagi
+                            WidgetsBinding.instance.addPostFrameCallback((_) => _sendRects());
+                          },
+                          icon: const Icon(Icons.refresh),
+                          label: const Text("New Round"),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
-                      onPressed: () => bloc.add(CheckAnswerEvent()),
-                      child: const Text(
-                        'Check Answer',
-                        style: TextStyle(color: Colors.white),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => bloc.add(CheckAnswerEvent()),
+                          icon: const Icon(Icons.check),
+                          label: const Text("Check Answer"),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryDark,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
